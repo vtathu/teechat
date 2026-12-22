@@ -55,7 +55,8 @@
     mall: () => { renderMall(); },
     bag: () => { renderBagLists(); applyBagTab(); },
     play: () => { if (window.Play) window.Play.render(); },
-    biz: () => { if (window.Biz) window.Biz.render(); }
+    biz: () => { if (window.Biz) window.Biz.render(); },
+    mxh: () => { if (window.MXH) window.MXH.render(); }
   };
 
   function openFs(name) {
@@ -80,7 +81,7 @@
     if (n === 'mall') window.__mallGear = false;
     if (n === 'play' && window.Play && window.Play.stop) window.Play.stop();
     const t = top();
-    if (t) { try { if (t === 'life') renderLifeScene(); else if (t === 'house') renderHouse(); else if (t === 'bag') renderBagLists(); else if (t === 'mall') renderMall(); } catch (e) {} paintWallets(); }
+    if (t) { try { if (t === 'life') renderLifeScene(); else if (t === 'house') renderHouse(); else if (t === 'bag') renderBagLists(); else if (t === 'mall') renderMall(); else if (t === 'mxh' && window.MXH) window.MXH.render(); } catch (e) {} paintWallets(); }
   }
   function closeAllFs() { while (stack.length) closeFs(); }
 
@@ -278,13 +279,18 @@
         }).join('');
         live = `<div style="font-size:.78rem;font-weight:bold;color:var(--app-dark-green);">👥 Ở chung (${res.length}/${cap}) <span style="font-weight:normal;color:#718096;">· mỗi ngày +1 thân mật</span></div><div style="display:flex;flex-wrap:wrap;gap:6px;">${chips}</div>`;
       }
+      const isListed = !!(window.state.mxh && Array.isArray(window.state.mxh.posts) && window.state.mxh.posts.some(p => p.houseUid === it.uniqueId && p.status === 'active'));
+      const mxhBadges = (window.MXH && window.MXH.houseStatusBadge) ? window.MXH.houseStatusBadge(it) : '';
       return `<div class="life-card" style="gap:8px;">
         ${thumb}
         <div style="font-weight:bold;font-size:.92rem;word-break:break-word;">${esc(estateBase(it))}${isMain ? ' ⭐' : ''}</div>
         <div style="font-size:.74rem;color:#718096;">${estateLoc(it) ? '📍 ' + esc(estateLoc(it)) : ''}</div>
+        ${mxhBadges}
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           <button class="btn ${isMain ? '' : 'btn-outline'}" style="padding:4px 10px;font-size:.72rem;" onclick="UI.main('${it.uniqueId}')">⭐ ${isMain ? 'Đang là nhà chính' : 'Đặt làm nhà chính'}</button>
           <button class="btn btn-outline" style="padding:4px 10px;font-size:.72rem;" onclick="UI.rent('${it.uniqueId}')">${it.rented ? '✅ Đang cho thuê · Ngừng' : '🏷️ Cho thuê +' + short(day) + '/ngày'}</button>
+          <button class="btn btn-pink" style="padding:4px 10px;font-size:.72rem;" onclick="UI.deed('${it.uniqueId}')">🎁 Tặng & Sang tên</button>
+          <button class="btn btn-outline" style="padding:4px 10px;font-size:.72rem;border-color:#d53f8c;color:#d53f8c;" onclick="UI.sellHouse('${it.uniqueId}')">${isListed ? '📣 Xem tin rao' : '💰 Rao bán'}</button>
         </div>${live}</div>`;
     }).join('');
     box.innerHTML = head + cards;
@@ -401,6 +407,8 @@
       openTransferModal();
     },
     main: (uid) => { S().mainHouseUid = uid; saveStorage(); renderHouse(); renderLifeScene(); },
+    deed: (uid) => { if (window.MXH) window.MXH.openDeedCeremony(uid); },
+    sellHouse: (uid) => { if (window.MXH) window.MXH.sellHouse(uid); },
     rent: (uid) => {
       const it = (S().inventory || []).find(x => x.uniqueId === uid); if (!it) return;
       if (!it.rented && (it.residents || []).length) return alert('Căn này đang có nhân vật ở chung. Hãy cho họ dọn ra trước khi đăng cho thuê nhé!');

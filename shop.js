@@ -768,6 +768,12 @@
       if (itemIdx === -1) return;
 
       const giftedItem = inv[itemIdx];
+      if (isEstateObj(giftedItem) && window.MXH && typeof window.MXH.openDeedCeremony === 'function') {
+        if (targets.length > 1) return alert('Nhà đất chỉ sang tên cho 1 người mỗi lần nhé!');
+        closeModal('modal-select-char-gift');
+        window.MXH.openDeedCeremony(giftedItem.uniqueId, targets[0].id, window.state.activeStoryId);
+        return;
+      }
       const shared = SHARED_GIFT_IDS.includes(giftedItem.id);
       const need = shared ? 1 : targets.length;
       const have = giftedItem.qty || 1;

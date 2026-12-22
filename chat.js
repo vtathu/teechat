@@ -767,12 +767,13 @@ Trả về ĐÚNG JSON thuần, không markdown:
       inv.forEach((item) => {
         const row = document.createElement('div');
         row.style.background = '#f7faf8'; row.style.border = '1px solid #d0ebd8'; row.style.padding = '10px'; row.style.borderRadius = '12px'; row.style.display = 'flex'; row.style.justifyContent = 'space-between'; row.style.alignItems = 'center';
+        const isEst = typeof isEstateObj === 'function' && isEstateObj(item);
         row.innerHTML = `
           <div>
-            <div style="font-weight: bold; font-size: 0.9rem;">${item.name}</div>
+            <div style="font-weight: bold; font-size: 0.9rem;">${item.name}${isEst ? ' <span style="font-size:0.7rem;color:#d53f8c;">(Lễ sang tên)</span>' : ''}</div>
             <div style="font-size: 0.75rem; color: #666; font-style: italic;">${item.desc}</div>
           </div>
-          <button class="btn btn-pink" style="padding: 4px 10px; font-size: 0.75rem;" onclick="openTargetCharForGift('${item.uniqueId}')">Chọn Quà</button>
+          <button class="btn btn-pink" style="padding: 4px 10px; font-size: 0.75rem;" onclick="${isEst ? `closeModal('modal-gift');if(window.MXH)MXH.openDeedCeremony('${item.uniqueId}',null,window.state.activeStoryId)` : `openTargetCharForGift('${item.uniqueId}')`}">${isEst ? '📕 Sang tên' : 'Chọn Quà'}</button>
         `;
         container.appendChild(row);
       });

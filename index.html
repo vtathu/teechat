@@ -144,6 +144,7 @@
       <div class="home-rail">
         <button class="rail-btn" onclick="openFs('mall')"><span class="ri">🛍️</span><small>Teemall</small></button>
         <button class="rail-btn" onclick="openFs('life')"><span class="ri">🏡</span><small>Cuộc Sống</small></button>
+        <button class="rail-btn" onclick="openFs('mxh')"><span class="ri">📱</span><small>MXH</small><span class="mxh-badge mxh-unread-badge" style="display:none;"></span></button>
         <button class="rail-btn" onclick="openFs('bag')"><span class="ri">🎒</span><small>Túi</small></button>
       </div>
       <div class="scenarios-container" id="story-list"></div>
@@ -232,7 +233,8 @@
       <div class="scene-col right">
         <button class="scene-ic" onclick="openFs('mission')"><span>📋</span><small>Nhiệm vụ</small></button>
         <button class="scene-ic" onclick="openFs('achv')"><span>🏆</span><small>Thành tựu</small></button>
-      <button class="scene-ic" onclick="openFs('craft')"><span>🧶</span><small>Thủ công</small></button>
+        <button class="scene-ic" onclick="openFs('craft')"><span>🧶</span><small>Thủ công</small></button>
+        <button class="scene-ic" onclick="openFs('mxh')"><span>📱</span><small>MXH</small><b class="mxh-badge mxh-unread-badge" style="display:none;"></b></button>
       </div>
     </div>
   </div>
@@ -305,6 +307,16 @@
       <span class="wallet-mini fs-wallet"></span>
     </div>
     <div class="fs-body" id="house-body"></div>
+  </div>
+
+  <!-- MXH CHỢ NHÀ -->
+  <div id="fs-mxh" class="fs-page">
+    <div class="fs-top">
+      <button class="btn btn-outline" onclick="closeFs()">⬅</button>
+      <b class="fs-title" style="color:#d53f8c;">📱 MXH · Chợ Nhà</b>
+      <span class="wallet-mini fs-wallet"></span>
+    </div>
+    <div id="mxh-root" style="display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;"></div>
   </div>
 
   <!-- NHIỆM VỤ -->
@@ -961,15 +973,16 @@
   <script type="module" src="firebase.js?v=7"></script>
   <script src="core.js?v=2"></script>
   <script src="data-shop.js?v=7"></script>
-  <script src="shop.js?v=21"></script>
+  <script src="shop.js?v=22"></script>
   <script src="jobs.js?v=20"></script>
   <script src="craft.js?v=4"></script>
   <script src="themes.js?v=11"></script>
   <script src="diary.js?v=9"></script>
   <script src="quests.js?v=9"></script>
   <script src="pets.js?v=22"></script>
-  <script src="chat.js?v=39"></script>
-  <script src="ui.js?v=10"></script>
+  <script src="chat.js?v=40"></script>
+  <script src="ui.js?v=11"></script>
+  <script src="mxh.js?v=1"></script>
   <script src="audio.js?v=7"></script>
   <script src="play.js?v=10"></script>
   <script src="farm.js?v=47"></script>
