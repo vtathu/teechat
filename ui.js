@@ -56,7 +56,8 @@
     bag: () => { renderBagLists(); applyBagTab(); },
     play: () => { if (window.Play) window.Play.render(); },
     biz: () => { if (window.Biz) window.Biz.render(); },
-    mxh: () => { if (window.MXH) window.MXH.render(); }
+    mxh: () => { if (window.MXH) window.MXH.render(); },
+    storyMxh: () => { if (window.StoryMXH) window.StoryMXH.render(); }
   };
 
   function openFs(name) {
@@ -81,7 +82,7 @@
     if (n === 'mall') window.__mallGear = false;
     if (n === 'play' && window.Play && window.Play.stop) window.Play.stop();
     const t = top();
-    if (t) { try { if (t === 'life') renderLifeScene(); else if (t === 'house') renderHouse(); else if (t === 'bag') renderBagLists(); else if (t === 'mall') renderMall(); else if (t === 'mxh' && window.MXH) window.MXH.render(); } catch (e) {} paintWallets(); }
+    if (t) { try { if (t === 'life') renderLifeScene(); else if (t === 'house') renderHouse(); else if (t === 'bag') renderBagLists(); else if (t === 'mall') renderMall(); else if (t === 'mxh' && window.MXH) window.MXH.render(); else if (t === 'storyMxh' && window.StoryMXH) window.StoryMXH.render(); } catch (e) {} paintWallets(); }
   }
   function closeAllFs() { while (stack.length) closeFs(); }
 

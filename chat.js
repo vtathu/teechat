@@ -683,6 +683,8 @@ Trả về ĐÚNG JSON thuần, không markdown:
         openTransferModal();
       } else if (action === 'gift') {
         openGiftModal();
+      } else if (action === 'social') {
+        if (window.StoryMXH) window.StoryMXH.open(window.state.activeStoryId);
       } else if (action === 'image') {
         document.getElementById('chat-img-upload-input').click();
       } else if (action === 'voice') {
