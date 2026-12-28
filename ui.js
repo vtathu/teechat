@@ -321,7 +321,9 @@
     });
   }
   const isPetObj = (o) => o && o.cat === 'pet';
+  const ACTIVITY_TICKET_SELL = 50000;
   const sellUnit = (o) => {
+    if (o && o.cat === 'activity') return ACTIVITY_TICKET_SELL;
     let base = o.paid || 0;
     if (!base) { const c = (typeof SHOP_CATALOG !== 'undefined' ? SHOP_CATALOG : []).find(x => x.id === o.id); base = c ? c.price : 0; }
     return Math.round(base * SELL_RATE / 1000) * 1000;
@@ -347,10 +349,19 @@
     }).join('');
     const actRows = rest.filter(o => o.cat === 'activity').map(o => {
       const qty = o.qty || 1;
+      const actStory = (S().stories || []).find(s => s && s.id === o.storyId);
+      const actChar = actStory && (actStory.characters || []).find(c => c && c.id === o.charId);
+      const usable = !!(actStory && actChar);
+      const unit = sellUnit(o);
+      const subTxt = usable
+        ? esc(o.desc || '')
+        : `<span style="color:#c53030;">⚠️ Truyện hoặc nhân vật không còn — có thể bán</span>`;
       return `<div class="bag-row bag-act"><div class="nm">${esc(o.name)}
-      <div class="bag-act-sub">${esc(o.desc || '')}</div>
+      <div class="bag-act-sub">${subTxt}</div>
       ${qty > 1 ? `<div class="bag-act-qty">Còn ${qty} phiếu</div>` : ''}</div><div class="bt">
-      <button class="btn btn-pink" onclick="UI.useActivity('${o.uniqueId}')">▶ Dùng</button>
+      ${usable ? `<button class="btn btn-pink" onclick="UI.useActivity('${o.uniqueId}')">▶ Dùng</button>` : ''}
+      ${unit > 0 ? `<button class="btn btn-outline" onclick="UI.sell('${o.uniqueId}',false)">💰 Bán ${short(unit)}</button>` : ''}
+      ${unit > 0 && qty > 1 ? `<button class="btn btn-outline" onclick="UI.sell('${o.uniqueId}',true)">Bán hết</button>` : ''}
     </div></div>`;
     }).join('');
     gen.innerHTML = ticketRows + actRows + (rest.filter(o => o.cat !== 'activity').map(o => {
@@ -379,7 +390,8 @@
     const it = inv[i], have = it.qty || 1, qty = all ? have : 1, unit = sellUnit(it), total = unit * qty;
     if (unit <= 0) return alert('Món này không bán được.');
     const base = it.singleName || it.name.replace(/\s*\(x\d+\).*/, '');
-    if (!confirm(`Bán ${qty}x "${base}" với giá ${total.toLocaleString('vi-VN')} VNĐ (${Math.round(SELL_RATE * 100)}% giá đã mua)?`)) return;
+    const rateNote = it.cat === 'activity' ? '' : ` (${Math.round(SELL_RATE * 100)}% giá đã mua)`;
+    if (!confirm(`Bán ${qty}x "${base}" với giá ${total.toLocaleString('vi-VN')} VNĐ${rateNote}?`)) return;
     if (qty >= have) inv.splice(i, 1); else { it.qty = have - qty; it.name = `${base} (x${it.qty})`; }
     S().walletBalance = (S().walletBalance || 0) + total;
     try { if (typeof mtrack === 'function') mtrack('sells', qty); } catch (e) {}
