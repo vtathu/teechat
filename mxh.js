@@ -698,7 +698,7 @@ Quy tắc:
   }
 
   // ---------- MXH UI (fs-mxh) ----------
-  let mxhTab = 'feed'; // 'feed' | 'inbox' | 'certs'
+  let mxhTab = 'social'; // 'social' | 'feed' | 'inbox' | 'certs'
   let mxhActiveThread = null; // { postId, threadId }
   let mxhSending = false;
 
@@ -752,13 +752,19 @@ Quy tắc:
     }
 
     const tabsHtml = `<div class="mxh-tabs">
-      <button class="mxh-tab ${mxhTab === 'feed' ? 'on' : ''}" onclick="MXH.tab('feed')">📰 Bảng tin</button>
+      <button class="mxh-tab ${mxhTab === 'social' ? 'on' : ''}" onclick="MXH.tab('social')">📰 Bảng tin</button>
+      <button class="mxh-tab ${mxhTab === 'feed' ? 'on' : ''}" onclick="MXH.tab('feed')">🏘️ Chợ Nhà</button>
       <button class="mxh-tab ${mxhTab === 'inbox' ? 'on' : ''}" onclick="MXH.tab('inbox')">💬 Khách mua<span id="mxh-tab-inbox-badge">${unreadCount() ? ' (' + unreadCount() + ')' : ''}</span></button>
-      <button class="mxh-tab ${mxhTab === 'certs' ? 'on' : ''}" onclick="MXH.tab('certs')">📜 Sổ & Giấy</button>
+      <button class="mxh-tab ${mxhTab === 'certs' ? 'on' : ''}" onclick="MXH.tab('certs')">📜 Sổ</button>
     </div>`;
 
     let bodyHtml = '';
-    if (mxhTab === 'feed') bodyHtml = renderFeedHtml(m);
+    if (mxhTab === 'social') {
+      const feedHtml = (window.StoryMXH && typeof window.StoryMXH.buildFeedHtml === 'function')
+        ? window.StoryMXH.buildFeedHtml(true)
+        : '<div class="life-card" style="text-align:center;color:#718096;">Đang tải bảng tin...</div>';
+      bodyHtml = `<div id="smxh-embedded-root" style="display:flex;flex-direction:column;gap:12px;">${feedHtml}</div>`;
+    } else if (mxhTab === 'feed') bodyHtml = renderFeedHtml(m);
     else if (mxhTab === 'inbox') bodyHtml = renderInboxHtml(m);
     else bodyHtml = renderCertsHtml(m);
 

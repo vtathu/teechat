@@ -1338,11 +1338,9 @@ function applyThemeReward(theme, char, tierOverride) {
   }
   const boxTier = (theme.rewards.box || [])[tier];
   if (boxTier && typeof addBox === 'function' && typeof THEMES !== 'undefined' && THEMES.length) {
-    const craftTheme = THEMES[Math.floor(Math.random() * THEMES.length)];
-    addBox(craftTheme, boxTier, 1);
+    addBox('mix', boxTier, 1);
     const tierObj = (typeof BOX_TIERS !== 'undefined' && BOX_TIERS[boxTier]) ? BOX_TIERS[boxTier] : { label: boxTier };
-    const craftObj = (typeof CRAFTS !== 'undefined' && CRAFTS[craftTheme]) ? CRAFTS[craftTheme] : { label: craftTheme };
-    got.push(`📦 Box ${tierObj.label} ${craftObj.label}`);
+    got.push(`📦 Box ${tierObj.label} (nhiều chủ đề)`);
   }
   const aff = (theme.rewards.aff || [])[tier] || 0;
   if (aff > 0 && typeof addAffectionPoints === 'function') {
