@@ -86,7 +86,14 @@
     plant: () => tone(440, 0.1, 'sine', 0.06, 660),
     buy: () => { tone(700, 0.07, 'sine', 0.06); tone(980, 0.09, 'sine', 0.05, null, 0.06); },
     error: () => tone(200, 0.16, 'square', 0.06),
-    draw: () => { tone(1400, 0.04, 'square', 0.04); tone(1000, 0.04, 'square', 0.03, null, 0.05); }
+    draw: () => { tone(1400, 0.04, 'square', 0.04); tone(1000, 0.04, 'square', 0.03, null, 0.05); },
+    cast: () => { noise(0.22, 950, 0.08); tone(520, 0.18, 'sine', 0.04, 190, 0.02); },
+    splash: () => { noise(0.28, 1250, 0.1); tone(260, 0.11, 'sine', 0.06, 110); tone(420, 0.07, 'sine', 0.04, 240, 0.05); },
+    nibble: () => { tone(520, 0.05, 'sine', 0.045, 760); noise(0.06, 1800, 0.03); },
+    bite: () => { tone(880, 0.08, 'triangle', 0.09, 1180); tone(1320, 0.12, 'triangle', 0.08, 1580, 0.07); noise(0.18, 1400, 0.08); },
+    reel: () => { tone(920, 0.025, 'triangle', 0.035, 680); },
+    snap: () => { tone(620, 0.12, 'sawtooth', 0.05, 160); noise(0.14, 2400, 0.05); },
+    equip: () => { tone(660, 0.05, 'sine', 0.05, 880); tone(990, 0.07, 'triangle', 0.04, null, 0.05); }
   };
 
   function play(name) {

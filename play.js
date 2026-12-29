@@ -900,6 +900,7 @@
     { c: 'Vàng', v: 900000, p: 0.003, pp: 0.008, name: 'Cá Rồng Vàng', emoji: '🐉', rare: true }
   ];
   let fishAnim = null;
+  let lastCastMode = 'daily';
 
   function F() {
     const s = S();
@@ -911,7 +912,79 @@
     if (!f.contest || typeof f.contest !== 'object') f.contest = { week: '', castsLeft: 0, score: 0, done: false, prize: 0, rank: 0, rivals: [] };
     if (!Array.isArray(f.contest.rivals)) f.contest.rivals = [];
     if (f.pending && typeof f.pending !== 'object') f.pending = null;
+    if (window.FishGame && typeof window.FishGame.ensureOutfit === 'function') window.FishGame.ensureOutfit(f);
     return f;
+  }
+  function updateFishingStatsUI() {
+    const f = F(), c = f.contest;
+    const contestOn = c.castsLeft > 0;
+    const left = contestOn ? c.castsLeft : f.casts;
+    const elLeft = document.getElementById('fish-stat-left');
+    const elScore = document.getElementById('fish-stat-score');
+    const elRank = document.getElementById('fish-stat-rank');
+    const elCLeft = document.getElementById('fish-contest-left');
+    if (elLeft) elLeft.textContent = left + '/' + (contestOn ? 5 : DAILY_CASTS);
+    if (elScore) elScore.textContent = money(c.score);
+    if (elRank) elRank.textContent = c.done ? '#' + c.rank : '-';
+    if (elCLeft) elCLeft.textContent = c.castsLeft;
+  }
+  function fishCallbacks() {
+    return {
+      baitCost: BAIT,
+      getState: F,
+      getWallet: wallet,
+      pay: pay,
+      save: save,
+      toast: toast,
+      isContest: () => F().contest.castsLeft > 0,
+      canCast: () => {
+        const f = F(), c = f.contest;
+        if (f.pending) { toast('Bán hoặc thả cá đang giữ trước đã.'); return false; }
+        if (c.castsLeft <= 0 && f.casts <= 0) { toast('Hết ' + DAILY_CASTS + ' lượt câu hôm nay.'); return false; }
+        if (wallet() < BAIT) { toast('Không đủ tiền rồi.'); sfx('error'); return false; }
+        return true;
+      },
+      consumeCast: () => {
+        const f = F(), c = f.contest;
+        const contestOn = c.castsLeft > 0;
+        if (!contestOn && f.casts <= 0) { toast('Hết ' + DAILY_CASTS + ' lượt câu hôm nay.'); return false; }
+        if (!pay(BAIT)) return false;
+        lastCastMode = contestOn ? 'contest' : 'daily';
+        if (contestOn) c.castsLeft--; else f.casts--;
+        save();
+        updateFishingStatsUI();
+        return true;
+      },
+      onStateChange: updateFishingStatsUI,
+      onMiss: () => {
+        save();
+        updateFishingStatsUI();
+        const f = F(), c = f.contest;
+        if (lastCastMode === 'contest' && c.castsLeft === 0 && !c.done) {
+          setTimeout(() => { if (tab === 'fishing') afterCatchResolved(); }, 1280);
+        }
+      },
+      onCatch: (meta) => {
+        const f = F(), c = f.contest;
+        f.pending = meta;
+        f.totalCaught = (f.totalCaught || 0) + 1;
+        if (!f.collection || typeof f.collection !== 'object') f.collection = {};
+        const key = meta.id || 'bach-kim';
+        const prev = f.collection[key];
+        const isNew = !prev || prev.n === 0;
+        const isRecord = !prev || meta.cm > (prev.bestCm || 0);
+        f.collection[key] = {
+          n: (prev ? prev.n : 0) + 1,
+          bestCm: Math.max(prev ? (prev.bestCm || 0) : 0, meta.cm || 0)
+        };
+        meta.isNew = isNew;
+        meta.isRecord = !isNew && isRecord;
+        if (lastCastMode === 'contest') c.score += meta.v;
+        save();
+        if (tab === 'fishing') render();
+      },
+      onRefresh: () => { refreshWallets(); if (tab === 'fishing') updateFishingStatsUI(); }
+    };
   }
   function logFish(txt) { const f = F(); f.log.unshift(txt); f.log = f.log.slice(0, 6); }
   function pickFish(perfect) {
@@ -930,6 +1003,7 @@
     const contestOn = c.castsLeft > 0;
     if (!contestOn && f.casts <= 0) return toast('Hết 12 lượt câu hôm nay.');
     if (!pay(BAIT)) return;
+    lastCastMode = contestOn ? 'contest' : 'daily';
     if (contestOn) c.castsLeft--; else f.casts--;
     fishAnim = { pos: 0, dir: 1, speed: 0.72 + Math.random() * 0.35, zoneC: 0.18 + Math.random() * 0.64, raf: 0, active: true, mode: contestOn ? 'contest' : 'daily' };
     save(); sfx('click'); render();
@@ -1135,7 +1209,26 @@
     const left = contestOn ? c.castsLeft : f.casts;
     const p = f.pending;
     let stage;
-    if (p) {
+    if (window.FishGame && typeof window.FishGame.buildStageHtml === 'function') {
+      const pendingHtml = p
+        ? '<div class="fish-result">'
+          + '<div style="display:flex;align-items:center;gap:12px;">'
+          + '<canvas class="fsh-result-cv" data-fish="' + (p.id || '') + '" width="88" height="58"></canvas>'
+          + '<div style="min-width:0;flex:1;">'
+          + '<div class="nm">' + p.name
+          + (p.rare ? '<span class="fsh-badge rare">Huyền thoại</span>' : '')
+          + (p.perfect ? '<span class="fsh-badge perfect">Chuẩn xác +15%</span>' : '')
+          + (p.isNew ? '<span class="fsh-badge">Mới!</span>' : (p.isRecord ? '<span class="fsh-badge">Kỷ lục!</span>' : ''))
+          + '</div>'
+          + '<div class="val">' + money(p.v) + '</div>'
+          + (p.cm ? '<div class="fsh-specs">' + p.cm + ' cm · ' + p.kg + ' kg · ' + (p.tier || '') + '</div>' : '')
+          + '</div></div>'
+          + '<div class="p-btn-row"><button class="p-btn p-btn-mint" onclick="Play.fishSell()">💰 Bán</button>'
+          + '<button class="p-btn p-btn-ghost" onclick="Play.fishRelease()">🫧 Thả vào bể</button></div>'
+          + '</div>'
+        : '';
+      stage = window.FishGame.buildStageHtml(f) + pendingHtml;
+    } else if (p) {
       stage = '<div class="fish-result">'
         + '<div style="display:flex;align-items:center;gap:10px;">'
         + '<div class="fish-ico">' + p.emoji + '</div>'
@@ -1160,7 +1253,7 @@
     }
     let contestHtml;
     if (c.castsLeft > 0) {
-      contestHtml = '<div class="p-sub">Còn <b>' + c.castsLeft + '</b> lượt thi · điểm của bạn <b>' + money(c.score) + '</b></div>' + rankList(c);
+      contestHtml = '<div class="p-sub">Còn <b id="fish-contest-left">' + c.castsLeft + '</b> lượt thi · điểm của bạn <b>' + money(c.score) + '</b></div>' + rankList(c);
     } else if (c.done) {
       contestHtml = '<div class="p-sub">Kết quả: hạng <b>' + c.rank + '</b> · điểm <b>' + money(c.score) + '</b> · thưởng <b>' + money(c.prize) + '</b></div>' + rankList(c)
         + (c.week === weekKey()
@@ -1173,13 +1266,25 @@
         + '<button class="p-btn p-btn-gold" onclick="Play.enterContest()">🏆 Vào giải · ' + money(CONTEST_FEE) + '</button>';
     }
     const log = f.log.length ? f.log.map(t => '<div>· ' + t + '</div>').join('') : '<div>Chưa câu được con nào.</div>';
+    const heroHtml = '<div class="p-hero tone-sea">'
+      + '<div class="p-hero-art">🎣</div>'
+      + '<div class="p-hero-body">'
+      + '<div class="p-kicker">Bến sông</div>'
+      + '<div class="p-hero-title">Câu cá</div>'
+      + '<div class="p-hero-sub">Thay đồ cần thủ, thả cần thật và kéo cá lên bờ như game thật.</div>'
+      + '<div class="p-stats">'
+      + '<div class="p-stat"><b id="fish-stat-left">' + left + '/' + (contestOn ? 5 : DAILY_CASTS) + '</b><span>lượt còn</span></div>'
+      + '<div class="p-stat"><b id="fish-stat-score">' + money(c.score) + '</b><span>điểm giải</span></div>'
+      + '<div class="p-stat"><b id="fish-stat-rank">' + (c.done ? '#' + c.rank : '-') + '</b><span>hạng</span></div>'
+      + '</div></div></div>';
     body.innerHTML = ''
-      + hero('tone-sea', '🎣', 'Bến sông', 'Câu cá', 'Canh con trỏ vào vùng xanh rồi giật — càng gần tâm cá càng quý.',
-        [['lượt còn', left + '/' + (contestOn ? 5 : DAILY_CASTS)], ['điểm giải', money(c.score)], ['hạng', c.done ? '#' + c.rank : '-']])
-      + card('🌊', 'Bến cá', contestOn ? 'lượt thi' : 'mồi ' + money(BAIT), stage
-        + '<div class="p-sub">Bấm Thả cần, chờ con trỏ chạy vào vùng xanh rồi Giật.</div>')
+      + heroHtml
+      + card('🌊', 'Bến cá', contestOn ? 'lượt thi' : 'mồi ' + money(BAIT), stage)
       + card('🏆', 'Giải đấu cần thủ', '5 lượt', contestHtml)
       + card('🧾', 'Nhật ký câu', '', '<div class="fish-log">' + log + '</div>');
+    if (window.FishGame && typeof window.FishGame.mount === 'function') {
+      window.FishGame.mount(body, fishCallbacks());
+    }
   }
 
   function renderMarket(body) {
@@ -1226,19 +1331,23 @@
       + card('🏷️', 'Bảng giá', 'mua +2% · bán −2%', rows);
   }
 
-  function stopFishLoop() { if (fishAnim && fishAnim.raf) { cancelAnimationFrame(fishAnim.raf); fishAnim.raf = 0; } }
+  function stopFishLoop() {
+    if (fishAnim && fishAnim.raf) { cancelAnimationFrame(fishAnim.raf); fishAnim.raf = 0; }
+    if (window.FishGame && typeof window.FishGame.unmount === 'function') window.FishGame.unmount();
+  }
 
   function render() {
     const body = document.getElementById('play-body');
     if (!body) return;
     document.querySelectorAll('#play-tabs .play-tab').forEach(b => b.classList.toggle('on', b.getAttribute('data-tab') === tab));
+    if (tab !== 'fishing') stopFishLoop();
     try {
       if (tab === 'lottery') renderLottery(body);
       else if (tab === 'fishing') renderFishing(body);
       else if (tab === 'market') renderMarket(body);
     } catch (e) { console.error('Play.render', e); }
     if (tab !== 'lottery') stopLotClock();
-    if (tab === 'fishing') { if (fishAnim) startFishLoop(); } else stopFishLoop();
+    if (tab === 'fishing' && fishAnim) startFishLoop();
     if (currentStall) renderStall();
     refreshWallets();
   }
@@ -1246,7 +1355,7 @@
   window.Play = {
     render: render,
     tab: (name) => {
-      if (name === 'farm') { stopLotClock(); if (window.FarmGame) window.FarmGame.enter(); return; }
+      if (name === 'farm') { stopLotClock(); stopFishLoop(); if (window.FarmGame) window.FarmGame.enter(); return; }
       if (name === tab) return;
       tab = name;
       render();
@@ -1255,6 +1364,8 @@
     buyScratch, scratchAll, noScratch, scratch: scratchAll,
     pickNum, luckyPick, buyViet, drawViet,
     fishCast, fishReel, fishSell, fishRelease, enterContest,
+    fishWardrobe: () => { if (window.FishGame) window.FishGame.openWardrobe(); },
+    fishCodex: () => { if (window.FishGame) window.FishGame.openCodex(); },
     mktBuy, mktSell,
     stall, closeStall, buyTicket,
     xskRegion: setXskRegion,
