@@ -1399,7 +1399,7 @@
     return table[0][0];
   }
   function boxLabel(theme, tier) {
-    try { return `${BOX_TIERS[tier].icon} Box ${BOX_TIERS[tier].label} ${CRAFTS[theme].label}`; } catch (e) { return '🎁 một chiếc box'; }
+    try { return `${BOX_TIERS[tier].icon} Box ${BOX_TIERS[tier].label} (nhiều chủ đề)`; } catch (e) { return '🎁 một chiếc box'; }
   }
   // Trả về kết quả chuyến đi (không đụng state), tách riêng để dễ chỉnh/thử
   function rollWalk(p, withChar, mode) {

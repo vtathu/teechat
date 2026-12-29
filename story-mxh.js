@@ -36,8 +36,9 @@
   let busyPosts = {}; // postId -> true
 
   const getStory = (sid) => {
+    const list = (S().stories || []).filter(Boolean);
     const id = sid || activeStoryId || S().activeStoryId;
-    return (S().stories || []).find(s => s && s.id === id) || null;
+    return list.find(s => s.id === id) || list[0] || null;
   };
   const ensurePosts = (story) => {
     if (!story) return [];
@@ -410,8 +411,11 @@ Hãy trả lời NGẮN GỌN (1-2 câu tự nhiên kiểu comment MXH, đúng t
 
   function isOpen() {
     const el = $('fs-storyMxh');
-    return !!(el && el.classList.contains('active'));
+    if (el && el.classList.contains('active')) return true;
+    const mxh = $('fs-mxh');
+    return !!(mxh && mxh.classList.contains('active') && $('smxh-embedded-root'));
   }
+  let charPostBusy = false;
 
   // ---------- Đăng bài ----------
   async function publishPost() {
@@ -539,20 +543,95 @@ Hãy trả lời NGẮN GỌN (1-2 câu tự nhiên kiểu comment MXH, đúng t
   }
 
   // ---------- Render ----------
-  function render() {
+  function setStory(sid) {
+    const st = (S().stories || []).find(s => s && s.id === sid);
+    if (!st) return;
+    activeStoryId = st.id;
+    draftText = ''; draftImg = ''; draftMood = ''; draftLoc = ''; draftTags = [];
+    replyingKey = null;
+    markAllRead(st);
+    paintNavBadge();
+    render();
+  }
+
+  async function charPost() {
+    if (charPostBusy) return;
     const story = getStory();
-    const titleEl = $('smxh-title');
-    const root = $('smxh-root');
-    if (!root) return;
-    if (!story) {
-      if (titleEl) titleEl.textContent = '📱 MXH Truyện';
-      root.innerHTML = '<div class="smxh-card" style="text-align:center;color:#718096;">Chưa chọn truyện nào.</div>';
-      return;
+    if (!story) return alert('Chưa có truyện nào!');
+    const chars = (story.characters || []).filter(Boolean);
+    if (!chars.length) return alert('Truyện chưa có nhân vật nào. Hãy thêm nhân vật trong ⚙️ Cài Đặt trước nhé!');
+    const c = chars[Math.floor(Math.random() * chars.length)];
+    const me = getPersona(story);
+    const ctx = recentChatContext(story);
+    charPostBusy = true;
+    render();
+    try {
+      const prompt = `Bạn đóng vai nhân vật ${c.name} đang tự đăng một status tự nhiên kiểu Facebook lên bảng tin của truyện "${story.title || ''}".
+${story.setting ? 'Bối cảnh: ' + String(story.setting).slice(0, 220) : ''}
+Tính cách & cách nói chuyện của ${c.name}: ${(c.personality || 'tự nhiên').slice(0, 220)}
+Người chơi (bạn trên MXH): ${me.name || 'Bạn'}
+Diễn biến gần đây:
+${ctx || '(Chưa có)'}
+Chỉ trả về JSON hợp lệ duy nhất:
+{"text":"status 1-3 câu ngắn tự nhiên đúng tính cách, giống bài đăng đời thường trên Facebook","mood":"1 trong: Cà phê|Ăn uống|Buổi tối|Check-in|Ở nhà|Đi làm|Tâm sự|Vui vẻ|Khó ngủ|","location":"địa điểm ngắn hoặc chuỗi rỗng"}
+Không nhắc từ AI, hệ thống, cấp độ.`;
+      const raw = await aiText(prompt);
+      const data = parseJson(raw);
+      const fallbacks = [
+        'Hôm nay tự nhiên thấy trời đẹp lạ, có ai rảnh đi dạo cùng không?',
+        'Đang ngồi nghỉ chút sau một ngày dài. Nhớ ghé xem bài này nhé.',
+        'Vừa nghĩ tới một chuyện vui nên đăng lên giữ làm kỷ niệm.',
+        'Tối nay yên tĩnh quá, tự dưng muốn tâm sự vài câu.'
+      ];
+      const text = (data && data.text ? String(data.text).trim() : '') || fallbacks[Math.floor(Math.random() * fallbacks.length)];
+      const moodPair = MOODS.find(m => m[1] && data && String(data.mood || '').includes(m[1])) || ['', ''];
+      const post = {
+        id: uid('sp'),
+        authorType: 'char',
+        authorCharId: c.id,
+        authorName: c.name,
+        authorAvatar: c.avatar || DEFAULT_AV(),
+        text,
+        image: '',
+        moodEmoji: moodPair[0] || '',
+        moodLabel: moodPair[1] || '',
+        location: (data && data.location ? String(data.location).trim().slice(0, 60) : ''),
+        taggedIds: [],
+        likedBy: [],
+        likedByMe: false,
+        comments: [],
+        ts: now()
+      };
+      const posts = ensurePosts(story);
+      posts.unshift(post);
+      if (posts.length > MAX_POSTS_PER_STORY) posts.length = MAX_POSTS_PER_STORY;
+      saveStory(story);
+      if (typeof generatePostComments === 'function' && chars.length > 1) {
+        await generatePostComments(story, post, false);
+      }
+    } finally {
+      charPostBusy = false;
+      render();
+      paintNavBadge();
     }
-    if (titleEl) titleEl.textContent = `📱 MXH · ${story.title || 'Truyện'}`;
+  }
+
+  function buildFeedHtml(showStoryPicker) {
+    const stories = (S().stories || []).filter(Boolean);
+    const story = getStory();
+    if (!story) {
+      return '<div class="smxh-card" style="text-align:center;color:#718096;">Chưa có truyện nào. Tạo một truyện mới để bắt đầu đăng bài & tương tác với nhân vật nhé!</div>';
+    }
     const me = getPersona(story);
     const chars = (story.characters || []).filter(Boolean);
     const posts = ensurePosts(story);
+
+    const pickerHtml = showStoryPicker && stories.length > 0 ? `<div class="smxh-card" style="padding:8px 10px;flex-direction:row;align-items:center;gap:8px;">
+      <span style="font-size:.76rem;color:#718096;white-space:nowrap;font-weight:bold;">📖 Truyện:</span>
+      <select onchange="StoryMXH.setStory(this.value)" style="flex:1;min-width:0;padding:6px 9px;border-radius:10px;border:1.5px solid #e2e8f0;font-size:.82rem;background:#fff;color:#2d3748;font-weight:600;">
+        ${stories.map(st => `<option value="${esc(st.id)}" ${st.id === story.id ? 'selected' : ''}>${esc(st.title || 'Truyện')}</option>`).join('')}
+      </select>
+    </div>` : '';
 
     const moodChips = MOODS.map(([em, lb]) =>
       `<button type="button" class="smxh-chip ${draftMood === em ? 'on' : ''}" onclick="StoryMXH._setMood('${em}')">${em ? em + ' ' : ''}${lb}</button>`
@@ -566,7 +645,7 @@ Hãy trả lời NGẮN GỌN (1-2 câu tự nhiên kiểu comment MXH, đúng t
       <div class="smxh-comp-top">
         <img class="smxh-av" src="${esc(me.avatar || DEFAULT_AV())}" onerror="this.src='${DEFAULT_AV()}'">
         <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
-          <textarea id="smxh-composer-text" class="smxh-ta" placeholder="Đăng gì đó lên MXH của &quot;${esc(story.title || 'truyện')}&quot; đi..." oninput="StoryMXH._setDraftText(this.value)">${esc(draftText)}</textarea>
+          <textarea id="smxh-composer-text" class="smxh-ta" placeholder="Bạn đang nghĩ gì thế, ${esc(me.name || 'Bạn')}?" oninput="StoryMXH._setDraftText(this.value)">${esc(draftText)}</textarea>
           ${draftImg ? `<div class="smxh-img-prev"><img src="${draftImg}" alt=""><button type="button" class="smxh-img-del" onclick="StoryMXH._clearImg()">✖</button></div>` : ''}
         </div>
       </div>
@@ -578,16 +657,35 @@ Hãy trả lời NGẮN GỌN (1-2 câu tự nhiên kiểu comment MXH, đúng t
         <button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:.76rem;" onclick="document.getElementById('smxh-img-file').click()">🖼️ Ảnh</button>
         <button type="button" class="btn btn-pink" style="padding:6px 14px;font-size:.78rem;" onclick="StoryMXH.publish()">📤 Đăng bài</button>
       </div>
+      ${chars.length ? `<button type="button" class="btn btn-outline" style="padding:6px 10px;font-size:.75rem;border-style:dashed;color:#b83280;border-color:#fbb6ce;background:#fff5f7;" onclick="StoryMXH.charPost()" ${charPostBusy ? 'disabled' : ''}>${charPostBusy ? '⏳ Nhân vật đang soạn bài...' : '✨ Để nhân vật tự đăng bài lên bảng tin'}</button>` : ''}
     </div>`;
 
     const postCards = posts.length ? posts.map(p => renderPostCard(story, p)).join('')
-      : `<div class="smxh-card" style="text-align:center;color:#718096;font-size:.84rem;line-height:1.6;">Bảng tin MXH của <b>${esc(story.title || 'truyện này')}</b> còn trống.<br>Đăng một dòng trạng thái hoặc tấm ảnh để các nhân vật vào thả tim & bình luận nhé!</div>`;
+      : `<div class="smxh-card" style="text-align:center;color:#718096;font-size:.84rem;line-height:1.6;">Bảng tin của <b>${esc(story.title || 'truyện này')}</b> còn trống.<br>Đăng trạng thái, ảnh, check-in hoặc để nhân vật tự đăng bài như Facebook nhé!</div>`;
 
-    root.innerHTML = composer + postCards;
+    return pickerHtml + composer + postCards;
+  }
+
+  function render() {
+    const story = getStory();
+    const titleEl = $('smxh-title');
+    if (titleEl) titleEl.textContent = story ? `📱 MXH · ${story.title || 'Truyện'}` : '📱 MXH Truyện';
+    const root = $('smxh-root');
+    if (root && $('fs-storyMxh') && $('fs-storyMxh').classList.contains('active')) {
+      root.innerHTML = buildFeedHtml(false);
+    }
+    const emb = $('smxh-embedded-root');
+    if (emb) {
+      emb.innerHTML = buildFeedHtml(true);
+    }
   }
 
   function renderPostCard(story, p) {
     const me = getPersona(story);
+    const isCharPost = p.authorType === 'char';
+    const authorChar = isCharPost ? findChar(story, p.authorCharId) : null;
+    const authorName = isCharPost ? ((authorChar && authorChar.name) || p.authorName || 'Nhân vật') : (me.name || 'Bạn');
+    const authorAv = isCharPost ? ((authorChar && authorChar.avatar) || p.authorAvatar || DEFAULT_AV()) : (me.avatar || DEFAULT_AV());
     const busy = !!busyPosts[p.id];
     const likedChars = (p.likedBy || []).map(id => findChar(story, id)).filter(Boolean);
     const likeNames = [];
@@ -633,9 +731,9 @@ Hãy trả lời NGẮN GỌN (1-2 câu tự nhiên kiểu comment MXH, đúng t
 
     return `<div class="smxh-card" id="smxh-post-${p.id}">
       <div class="smxh-head">
-        <img class="smxh-av" src="${esc(me.avatar || DEFAULT_AV())}" onerror="this.src='${DEFAULT_AV()}'">
+        <img class="smxh-av" src="${esc(authorAv)}" onerror="this.src='${DEFAULT_AV()}'">
         <div style="flex:1;min-width:0;">
-          <div style="font-weight:bold;font-size:.88rem;">${esc(me.name || 'Bạn')}${p.moodEmoji ? ` <span style="font-weight:normal;font-size:.74rem;color:#718096;">— đang ${esc(p.moodEmoji + ' ' + p.moodLabel)}</span>` : ''}</div>
+          <div style="font-weight:bold;font-size:.88rem;">${esc(authorName)}${isCharPost ? ' <span style="font-size:.66rem;color:#b83280;background:#fff5f7;border:1px solid #fbb6ce;border-radius:99px;padding:1px 6px;font-weight:bold;">Nhân vật</span>' : ''}${p.moodEmoji ? ` <span style="font-weight:normal;font-size:.74rem;color:#718096;">— đang ${esc(p.moodEmoji + ' ' + p.moodLabel)}</span>` : ''}</div>
           <div class="smxh-meta">${timeAgo(p.ts)}${p.location ? ' · 📍 ' + esc(p.location) : ''}${taggedNames.length ? ' · cùng ' + esc(taggedNames.join(', ')) : ''}</div>
         </div>
         <button class="btn btn-outline" style="padding:3px 7px;font-size:.68rem;border-color:#fed7d7;color:#e53e3e;" onclick="StoryMXH.deletePost('${p.id}')">🗑️</button>
@@ -677,6 +775,9 @@ Hãy trả lời NGẮN GỌN (1-2 câu tự nhiên kiểu comment MXH, đúng t
   window.StoryMXH = {
     open,
     render,
+    setStory,
+    charPost,
+    buildFeedHtml,
     publish: publishPost,
     summonMore,
     submitCmt: submitComment,

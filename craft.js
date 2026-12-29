@@ -30,11 +30,10 @@
       const st = window.state, today = new Date(nowTs() + 7 * 3600000).toISOString().slice(0, 10);
       if (!st.freeBox || st.freeBox.d !== today) st.freeBox = { d: today, n: 0 };
       if (!opt.force) { if (st.freeBox.n >= FREE_BOX_DAILY || Math.random() >= chance) return ''; }
-      const t = THEMES[Math.floor(Math.random() * THEMES.length)];
       const r = Math.random(), tier = opt.tier || (r < 0.7 ? 'normal' : r < 0.95 ? 'silver' : 'gold');
-      addBox(t, tier, 1);
+      addBox(BOX_MIX, tier, 1);
       if (!opt.force) st.freeBox.n++;
-      return `${BOX_TIERS[tier].icon} Box ${BOX_TIERS[tier].label} ${CRAFTS[t].label}`;
+      return boxLabelText(tier);
     }
     function buyNextMs() { const b = buyTokens(); return b.n >= CRAFT_CFG.maxBuys ? 0 : Math.max(0, b.ts + BUY_REGEN_MS - nowTs()); }
     const CRAFT_CFG = { startPieces: 40, buyPieces: 18, maxBuys: 8, orderSlots: 3, dailyRuns: 3,
@@ -55,11 +54,16 @@
     // Đá rác: ô đặc biệt không ghép được, chỉ dọn bằng tiện ích (viên đầu mỗi ván miễn phí)
     const STONE = 9900, isStone = (c) => c === STONE;
     const stoneCount = (s) => s.board.filter(isStone).length;
+    const BOX_MIX = 'mix';
     const BOX_TIERS = {
       normal: { label: 'thường', icon: '📦', pieces: 12 },
       silver: { label: 'bạc', icon: '🥈', pieces: 10 },
       gold: { label: 'vàng', icon: '🥇', pieces: 8 }
     };
+    function boxLabelText(tier) {
+      const bt = BOX_TIERS[tier] || { icon: '🎁', label: tier };
+      return `${bt.icon} Box ${bt.label} (nhiều chủ đề)`;
+    }
     // Đồ cũ (Lv1-7) còn trong túi vẫn giữ giá cũ. Đồ mới chỉ bán được từ Lv10.
     const CRAFT_PRICE_OLD = [0, 10000, 30000, 80000, 200000, 500000, 1200000, 3000000];
     const CRAFT_PRICE_HI = { 10: 4000000, 11: 7000000, 12: 12000000, 13: 21000000, 14: 37000000, 15: 65000000 };
@@ -108,14 +112,13 @@
       d.claimed = d.claimed || {};
       d.claimed[id] = true;
       window.state.walletBalance = (window.state.walletBalance || 0) + g.money;
-      const t = THEMES[Math.floor(Math.random() * THEMES.length)];
-      addBox(t, g.tier, 1);
+      addBox(BOX_MIX, g.tier, 1);
       mtrack('craftDaily', 1);
       saveStorage();
       renderCraftBoard();
       renderCraftSheet('orders');
       refreshWalletDisplay();
-      craftToast(`✅ Xong việc: +${g.money.toLocaleString('vi-VN')}đ + ${BOX_TIERS[g.tier].icon} Box ${BOX_TIERS[g.tier].label} ${CRAFTS[t].label}`);
+      craftToast(`✅ Xong việc: +${g.money.toLocaleString('vi-VN')}đ + ${boxLabelText(g.tier)}`);
     }
     function refreshWalletDisplay() {
       const el = document.getElementById('life-wallet-display');
@@ -211,13 +214,33 @@
       alert(`💰 Đã bán, nhận ${total.toLocaleString('vi-VN')} VNĐ.`);
     }
 
-    // ---------- Box nguyên liệu (nhận từ nhiệm vụ) ----------
+    // ---------- Box nguyên liệu (ngẫu nhiên nhiều chủ đề) ----------
     function addBox(theme, tier, n) {
       if (!window.state.boxes) window.state.boxes = {};
-      const k = theme + '_' + tier;
+      const k = BOX_MIX + '_' + tier;
       window.state.boxes[k] = (window.state.boxes[k] || 0) + (n || 1);
     }
-    function boxCount(theme, tier) { return (window.state.boxes && window.state.boxes[theme + '_' + tier]) || 0; }
+    function boxTierTotal(tier) {
+      const bs = window.state.boxes || {};
+      let n = bs[BOX_MIX + '_' + tier] || 0;
+      THEMES.forEach(t => { n += bs[t + '_' + tier] || 0; });
+      return n;
+    }
+    function boxCount(theme, tier) {
+      if (theme === BOX_MIX) return boxTierTotal(tier);
+      return (window.state.boxes && window.state.boxes[theme + '_' + tier]) || 0;
+    }
+    function consumeBox(tier) {
+      const bs = window.state.boxes;
+      if (!bs) return false;
+      const mixKey = BOX_MIX + '_' + tier;
+      if ((bs[mixKey] || 0) > 0) { bs[mixKey]--; return true; }
+      for (const t of THEMES) {
+        const k = t + '_' + tier;
+        if ((bs[k] || 0) > 0) { bs[k]--; return true; }
+      }
+      return false;
+    }
     function totalBoxes() {
       let n = 0;
       Object.values(window.state.boxes || {}).forEach(v => { n += v || 0; });
@@ -264,6 +287,26 @@
       recalcBest(s);
       return take.length;
     }
+    // Mở 1 box ra nhiều chủ đề ngẫu nhiên (tối thiểu 2 chủ đề khác nhau)
+    function placeMixedPieces(s, n, tier) {
+      const free = [];
+      s.board.forEach((v, i) => { if (!v) free.push(i); });
+      jgShuffle(free);
+      const take = free.slice(0, n);
+      const drops = {};
+      if (!take.length) return drops;
+      const maxT = Math.min(THEMES.length, take.length);
+      const k = maxT >= 2 ? jgRand(2, maxT) : 1;
+      const pool = jgShuffle(THEMES.map((_, i) => i)).slice(0, k);
+      take.forEach((cellIdx, idx) => {
+        const ti = idx < pool.length ? pool[idx] : pool[Math.floor(Math.random() * pool.length)];
+        s.board[cellIdx] = ccode(ti, boxLevel(tier || 'normal', s.board, ti));
+        const th = THEMES[ti];
+        drops[th] = (drops[th] || 0) + 1;
+      });
+      recalcBest(s);
+      return drops;
+    }
     function recalcBest(s) {
       if (!s.best) s.best = {};
       THEMES.forEach(t => { if (typeof s.best[t] !== 'number') s.best[t] = 0; });
@@ -282,16 +325,25 @@
 
     // ---------- Đơn hàng (tùy chọn) ----------
     const orderUnit = (lv) => Math.round(7000 * Math.pow(1.8, lv - 2) / 100) * 100;
+    function randOrderLv() {
+      // Cấp ngẫu nhiên hoàn toàn, trộn dễ-vừa-khó chứ không tăng dần cố định theo cấp cao nhất
+      const r = Math.random();
+      if (r < 0.48) return jgRand(2, 4);
+      if (r < 0.80) return jgRand(5, 6);
+      if (r < 0.94) return jgRand(7, 8);
+      return 9;
+    }
+    function genOrderNeed() {
+      const count = Math.random() < 0.65 ? 2 : 3;
+      const ts = jgShuffle(THEMES.slice()).slice(0, count);
+      return ts.map(t => ({ t, lv: randOrderLv(), n: 1 }));
+    }
     function genOrder(s) {
-      const bestAll = Math.max(1, ...THEMES.map(t => s.best[t] || 0));
-      const maxLv = Math.max(3, Math.min(9, bestAll + 1));
-      const lv = jgRand(2, maxLv);
-      const two = lv <= 5 && Math.random() < 0.4;
-      const ts = jgShuffle(THEMES.slice()).slice(0, two ? 2 : 1);
-      const need = ts.map(t => ({ t, lv: two ? Math.max(2, lv - jgRand(0, 1)) : lv, n: 1 }));
+      const need = genOrderNeed();
+      const maxLv = Math.max(...need.map(x => x.lv));
       const money = Math.round(need.reduce((a, x) => a + orderUnit(x.lv) * x.n, 0) * 1.6 / 100) * 100;
       const o = { id: 'o' + Date.now() + Math.floor(Math.random() * 1e5), need, money };
-      if (Math.random() < 0.4) o.box = { theme: need[0].t, tier: Math.max(...need.map(x => x.lv)) >= 7 ? 'silver' : 'normal' };
+      if (Math.random() < 0.4) o.box = { theme: BOX_MIX, tier: maxLv >= 7 ? 'silver' : 'normal' };
       return o;
     }
     // Trả về danh sách ô sẽ bị lấy (dùng món đúng cấp hoặc cao hơn, ưu tiên cấp thấp), hoặc null nếu chưa đủ
@@ -308,6 +360,16 @@
       }
       return picks;
     }
+    function skipOrder(id) {
+      const s = window.state.craftSession;
+      if (!s) return;
+      const k = s.orders.findIndex(o => o.id === id);
+      if (k < 0) return;
+      s.orders[k] = genOrder(s);
+      craftPersist(true);
+      renderCraftSheet('orders');
+      craftToast('🔄 Đã bỏ qua, roll đơn mới');
+    }
     function deliverOrder(id) {
       const s = window.state.craftSession;
       if (!s) return;
@@ -318,7 +380,7 @@
       if (!picks) return craftToast('Chưa đủ nguyên liệu cho đơn này!');
       picks.forEach(i => { s.board[i] = 0; });
       window.state.walletBalance = (window.state.walletBalance || 0) + o.money;
-      if (o.box) addBox(o.box.theme, o.box.tier, 1);
+      if (o.box) addBox(BOX_MIX, o.box.tier, 1);
       s.orders[k] = genOrder(s);
       craftBump('orders', 1);
       mtrack('orders', 1);
@@ -327,22 +389,35 @@
       renderCraftBoard();
       renderCraftSheet('orders');
       refreshWalletDisplay();
-      craftToast(`✅ Giao đơn xong! +${o.money.toLocaleString('vi-VN')}đ${o.box ? ' + 1 box' : ''}`);
+      craftToast(`✅ Giao đơn xong! +${o.money.toLocaleString('vi-VN')}đ${o.box ? ' + ' + boxLabelText(o.box.tier) : ''}`);
     }
 
-    // Đơn gấp: 1 đơn duy nhất, làm trong 15 phút, thưởng ×2.5 kèm box bạc
+    // Đơn gấp: 1 đơn duy nhất, kết hợp nhiều mảng + cấp ngẫu nhiên, làm trong 15 phút, thưởng ×2.5 kèm box bạc
     function genRushOrder(s) {
-      const bestAll = Math.max(1, ...THEMES.map(t => s.best[t] || 0));
-      const lv = Math.max(2, Math.min(9, bestAll));
-      const t = THEMES[Math.floor(Math.random() * THEMES.length)];
-      return { id: 'r' + Date.now() + Math.floor(Math.random() * 1e5), t, lv,
-        money: Math.round(orderUnit(lv) * 2.5 / 100) * 100, exp: nowTs() + RUSH_MS };
+      const need = genOrderNeed();
+      const money = Math.round(need.reduce((a, x) => a + orderUnit(x.lv) * x.n, 0) * 2.5 / 100) * 100;
+      return { id: 'r' + Date.now() + Math.floor(Math.random() * 1e5), need, money, exp: nowTs() + RUSH_MS };
+    }
+    function rushNeed(r) {
+      if (r && Array.isArray(r.need) && r.need.length) return r.need;
+      return r && r.t && r.lv ? [{ t: r.t, lv: r.lv, n: 1 }] : [];
     }
     function rushNow(s) {
       if (!s.rush || !s.rush.exp || s.rush.exp <= nowTs()) s.rush = genRushOrder(s);
       return s.rush;
     }
-    function rushPick(s, r) { return orderPick(s, { need: [{ t: r.t, lv: r.lv, n: 1 }] }); }
+    function rushPick(s, r) {
+      const need = rushNeed(r);
+      return need.length ? orderPick(s, { need }) : null;
+    }
+    function skipRush() {
+      const s = window.state.craftSession;
+      if (!s) return;
+      s.rush = genRushOrder(s);
+      craftPersist(true);
+      renderCraftSheet('orders');
+      craftToast('🔄 Đã bỏ qua, roll đơn gấp mới');
+    }
     function deliverRush() {
       const s = window.state.craftSession;
       if (!s) return;
@@ -351,7 +426,7 @@
       if (!picks) return craftToast('Chưa đủ nguyên liệu cho đơn gấp!');
       picks.forEach(i => { s.board[i] = 0; });
       window.state.walletBalance = (window.state.walletBalance || 0) + r.money;
-      addBox(r.t, 'silver', 1);
+      addBox(BOX_MIX, 'silver', 1);
       craftBump('orders', 1);
       mtrack('orders', 1);
       s.rush = genRushOrder(s);
@@ -360,7 +435,7 @@
       renderCraftBoard();
       renderCraftSheet('orders');
       refreshWalletDisplay();
-      craftToast(`⏱ Giao đơn gấp xong! +${r.money.toLocaleString('vi-VN')}đ + 🥈 Box bạc`);
+      craftToast(`⏱ Giao đơn gấp xong! +${r.money.toLocaleString('vi-VN')}đ + ${boxLabelText('silver')}`);
     }
 
     // ---------- Ván chơi ----------
@@ -662,7 +737,7 @@
           seen[v] = 1;
         }
       }
-      if (s.orders.some(o => orderPick(s, o))) return;
+      if (s.orders.some(o => orderPick(s, o)) || rushPick(s, rushNow(s))) return;
       setTimeout(() => {
         alert('🧩 Bàn đã kẹt, không ghép được nữa! Ván tự động kết thúc.');
         finishCraft(true);
@@ -701,38 +776,51 @@
         if (sc > 1) html += row('🪨 Dọn hết đá', `Dọn cả ${sc} viên một lần`, `<button class="btn btn-pink" onclick="craftCleanStone(true)">${call ? '-' + call.toLocaleString('vi-VN') + 'đ' : 'Miễn phí'}</button>`);
       } else if (kind === 'box') {
         let any = false;
-        THEMES.forEach(t => {
-          Object.keys(BOX_TIERS).forEach(tier => {
-            const c = boxCount(t, tier);
-            if (c <= 0) return;
-            any = true;
-            const bt = BOX_TIERS[tier];
-            html += `<div class="shop-item-row" style="margin-bottom:6px;"><div><b>${bt.icon} Box ${bt.label} · ${CRAFTS[t].label}</b><div style="font-size:0.75rem;color:#718096;">Có ${c} · mở ra ${bt.pieces} miếng${tier === 'silver' ? ' (Lv2-4)' : (tier === 'gold' ? ' (Lv3-5)' : '')}</div></div><button class="btn btn-pink" onclick="openCraftBox('${t}','${tier}')">Mở</button></div>`;
-          });
+        Object.keys(BOX_TIERS).forEach(tier => {
+          const c = boxTierTotal(tier);
+          if (c <= 0) return;
+          any = true;
+          const bt = BOX_TIERS[tier];
+          html += `<div class="shop-item-row" style="margin-bottom:6px;"><div><b>${bt.icon} Box ${bt.label} · nhiều chủ đề</b><div style="font-size:0.75rem;color:#718096;">Có ${c} · mở ra ${bt.pieces} miếng ngẫu nhiên nhiều chủ đề${tier === 'silver' ? ' (Lv2-4)' : (tier === 'gold' ? ' (Lv3-5)' : '')}</div></div><button class="btn btn-pink" onclick="openCraftBox('${tier}')">Mở</button></div>`;
         });
         if (!any) html += '<div style="font-size:0.85rem;color:#888;text-align:center;padding:10px;">Chưa có box nào. Làm nhiệm vụ ở tab Nhiệm Vụ để nhận box nhé!</div>';
-        else html += `<div style="font-size:0.75rem;color:#718096;">Bàn còn ${free} ô trống (cần đủ chỗ để mở).</div>`;
+        else html += `<div style="font-size:0.75rem;color:#718096;">Bàn còn ${free} ô trống (cần đủ chỗ để mở). Mỗi box trộn ngẫu nhiên từ 2 chủ đề trở lên.</div>`;
       } else if (kind === 'orders') {
-        html += '<div style="font-size:0.8rem;color:#718096;margin-bottom:6px;">Giao đủ món (đúng cấp hoặc cao hơn) để nhận tiền, có thể kèm box. Làm hay không tùy bạn.</div>';
-        const r = rushNow(s), rInfo = CRAFTS[r.t].chain[r.lv - 1], okR = !!rushPick(s, r);
+        html += '<div style="font-size:0.8rem;color:#718096;margin-bottom:6px;">Đủ món thì bấm <b>Giao</b>, không thích thì bấm <b>Bỏ qua</b> để roll đơn mới. Mỗi đơn kết hợp nhiều chủ đề và cấp ngẫu nhiên.</div>';
+        const r = rushNow(s), rList = rushNeed(r), okR = !!rushPick(s, r);
+        const rNeedTxt = rList.map(n => { const info = CRAFTS[n.t].chain[n.lv - 1]; return `${info[0]} ${info[1]} (Lv.${n.lv}+)`; }).join(' + ');
         const mins = Math.max(1, Math.ceil((r.exp - nowTs()) / 60000));
-        html += `<div class="shop-item-row" style="margin-bottom:8px;border:2px solid #ed8936;border-radius:10px;padding:6px;background:#fffaf0;">
-          <div style="min-width:0;"><div style="font-size:0.85rem;font-weight:bold;color:#c05621;">⏱ Đơn gấp · còn ${mins} phút</div>
-          <div style="font-size:0.82rem;">${rInfo[0]} ${rInfo[1]} (Lv.${r.lv}+)</div>
-          <div style="font-size:0.75rem;color:#2c7a7b;">💲 ${r.money.toLocaleString('vi-VN')} + 🥈 Box bạc</div></div>
-          <button class="btn ${okR ? 'btn-pink' : 'btn-outline'}" ${okR ? '' : 'disabled style="opacity:.5"'} onclick="deliverRush()">Giao</button></div>`;
+        html += `<div class="shop-item-row" style="margin-bottom:8px;border:2px solid #ed8936;border-radius:10px;padding:8px;background:#fffaf0;flex-direction:column;align-items:stretch;gap:6px;">
+          <div style="min-width:0;">
+            <div style="font-size:0.84rem;font-weight:bold;color:#c05621;">⏱ Đơn gấp · còn ${mins} phút${okR ? ' · Đủ món' : ''}</div>
+            <div style="font-size:0.82rem;margin-top:2px;color:#2d3748;">${rNeedTxt}</div>
+            <div style="font-size:0.75rem;color:#2c7a7b;margin-top:2px;">💲 ${r.money.toLocaleString('vi-VN')} + ${boxLabelText('silver')}</div>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button class="btn ${okR ? 'btn-pink' : 'btn-outline'}" style="flex:1;padding:6px 10px;font-size:0.8rem;${okR ? '' : 'opacity:.5;'}" ${okR ? '' : 'disabled'} onclick="deliverRush()">Giao</button>
+            <button class="btn btn-outline" style="padding:6px 10px;font-size:0.8rem;" onclick="skipRush()">Bỏ qua</button>
+          </div></div>`;
         s.orders.forEach(o => {
           const ok = !!orderPick(s, o);
           const needTxt = o.need.map(n => { const info = CRAFTS[n.t].chain[n.lv - 1]; return `${info[0]} ${info[1]} (Lv.${n.lv}+)`; }).join(' + ');
-          const reward = `💲 ${o.money.toLocaleString('vi-VN')}` + (o.box ? ` + ${BOX_TIERS[o.box.tier].icon} Box ${BOX_TIERS[o.box.tier].label} ${CRAFTS[o.box.theme].label.split(' ')[0]}` : '');
-          html += `<div class="shop-item-row" style="margin-bottom:6px;"><div style="min-width:0;"><div style="font-size:0.85rem;font-weight:bold;">${needTxt}</div><div style="font-size:0.75rem;color:#2c7a7b;">${reward}</div></div><button class="btn ${ok ? 'btn-pink' : 'btn-outline'}" ${ok ? '' : 'disabled style="opacity:.5"'} onclick="deliverOrder('${o.id}')">Giao</button></div>`;
+          const reward = `💲 ${o.money.toLocaleString('vi-VN')}` + (o.box ? ` + ${boxLabelText(o.box.tier)}` : '');
+          const badge = ok ? '<span style="font-size:0.7rem;color:#2f855a;font-weight:bold;">✨ Đủ món · </span>' : '';
+          html += `<div class="shop-item-row" style="margin-bottom:6px;flex-direction:column;align-items:stretch;gap:6px;${ok ? 'border:2px solid var(--app-green);' : ''}">
+            <div style="min-width:0;">
+              <div style="font-size:0.84rem;font-weight:bold;">${badge}${needTxt}</div>
+              <div style="font-size:0.75rem;color:#2c7a7b;margin-top:2px;">${reward}</div>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <button class="btn ${ok ? 'btn-pink' : 'btn-outline'}" style="flex:1;padding:6px 10px;font-size:0.8rem;${ok ? '' : 'opacity:.5;'}" ${ok ? '' : 'disabled'} onclick="deliverOrder('${o.id}')">Giao</button>
+              <button class="btn btn-outline" style="padding:6px 10px;font-size:0.8rem;" onclick="skipOrder('${o.id}')">Bỏ qua</button>
+            </div></div>`;
         });
         const dl = craftDaily();
         html += '<div style="margin:10px 0 6px;font-weight:bold;color:var(--app-dark-green);">🎯 Việc hôm nay</div>';
         CRAFT_DAILY_GOALS.forEach(g => {
           const cur = g.id === 'best' ? (dl.best || 0) : (dl[g.id] || 0);
           const done = cur >= g.need, got = !!(dl.claimed || {})[g.id];
-          const reward = `💲 ${g.money.toLocaleString('vi-VN')} + ${BOX_TIERS[g.tier].icon} Box ${BOX_TIERS[g.tier].label}`;
+          const reward = `💲 ${g.money.toLocaleString('vi-VN')} + ${boxLabelText(g.tier)}`;
           html += `<div class="shop-item-row" style="margin-bottom:6px;"><div style="min-width:0;">
             <div style="font-size:0.85rem;font-weight:bold;">${g.label} <span style="color:#718096;font-weight:normal;">(${Math.min(cur, g.need)}/${g.need})</span></div>
             <div style="font-size:0.75rem;color:#2c7a7b;">${reward}</div></div>
@@ -768,16 +856,19 @@
       refreshWalletDisplay();
     }
 
-    function openCraftBox(t, tier) {
+    function openCraftBox(a, b) {
+      const tier = b || a;
       const s = window.state.craftSession;
-      if (!s || boxCount(t, tier) <= 0) return;
+      if (!s || !BOX_TIERS[tier] || boxTierTotal(tier) <= 0) return;
       const need = BOX_TIERS[tier].pieces;
       if (freeCells(s) < need) return craftToast(`Cần ít nhất ${need} ô trống để mở box này!`);
-      window.state.boxes[t + '_' + tier]--;
-      placePieces(s, THEMES.indexOf(t), need, tier);
+      if (!consumeBox(tier)) return;
+      const drops = placeMixedPieces(s, need, tier);
       craftPersist(true);
       renderCraftBoard();
       renderCraftSheet('box');
+      const txt = Object.keys(drops).map(t => `${CRAFTS[t].label.split(' ')[0]}×${drops[t]}`).join(' ');
+      craftToast(`🎁 Mở box: ${txt}`);
     }
 
     function closeCraft() {

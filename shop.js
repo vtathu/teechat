@@ -701,6 +701,7 @@
       }
       
       let affData = window.state.affectionLevels[charId];
+      const oldLv = affData.level || 1;
       affData.points += points > 0 ? points * AFFECTION_GAIN_X : points;
 
       // Công thức tính điểm level thân mật dãn rộng dạng số mũ nhẹ nhàng
@@ -721,6 +722,9 @@
       }
       affData.updatedAt = Date.now();
       saveStorage();
+      if (affData.level > oldLv && typeof window.onCharLevelUp === 'function') {
+        try { window.onCharLevelUp(charId, oldLv, affData.level); } catch (e) { console.error('onCharLevelUp', e); }
+      }
     }
 
     // Phản ứng của nhân vật với đồ thủ công (thích -> cộng, không thích -> trừ)

@@ -131,23 +131,61 @@
     }
     function missionTierCount(def) {
       const m = window.state.milestoneTiers || {};
-      return Math.max(0, Math.min(m[def.id] || 0, def.tiers ? def.tiers.length : 0));
+      return Math.max(0, Math.floor(m[def.id] || 0));
+    }
+    function missionTierDef(def, idx) {
+      if (!def || !def.tiers || !def.tiers.length) return null;
+      if (idx < def.tiers.length) {
+        const t = def.tiers[idx];
+        return { target: t.target, reward: t.reward, metric: t.metric || def.metric, name: t.name || def.name };
+      }
+      const extra = idx - def.tiers.length + 1;
+      const tri = (extra * (extra - 1)) / 2;
+      const last = def.tiers[def.tiers.length - 1].target;
+      let target, metric = def.metric, name = def.name;
+      if (def.id === 'm_confess') {
+        // craftBest tối đa Lv.15 nên sau bậc 3 sẽ chuyển sang ghép thủ công vô hạn
+        metric = 'merges';
+        name = 'Số lần ghép thủ công';
+        target = 500 * extra + 100 * tri;
+      } else if (def.id === 'm_call') {
+        target = last + 50 * extra + 10 * tri;
+      } else if (def.id === 'm_gift') {
+        target = last + 30 * extra + 10 * tri;
+      } else if (def.id === 'm_date') {
+        target = last + 25 * extra + 5 * tri;
+      } else if (def.id === 'm_chat') {
+        target = last + 500 * extra + 100 * tri;
+      } else if (def.id === 'm_night') {
+        target = last + 5 * extra;
+      } else if (def.id === 'm_sell') {
+        target = last + 10 * extra + 5 * tri;
+      } else if (def.id === 'm_work25') {
+        target = last + 10 * extra;
+      } else {
+        target = last + Math.max(5, Math.round(last * 0.4)) * extra;
+      }
+      const reward = [
+        { type: 'aff', pts: Math.min(80, 20 + extra * 5) },
+        { type: 'box', tier: 'gold', theme: 'rand', n: Math.min(6, 2 + Math.floor(extra / 2)) }
+      ];
+      return { target, reward, metric, name };
     }
     function missionNextTier(def) {
-      if (!def || !def.tiers) return null;
+      if (!def || !def.tiers || !def.tiers.length) return null;
       const n = missionTierCount(def);
-      return n < def.tiers.length ? { idx: n, tier: def.tiers[n] } : null;
+      const tier = missionTierDef(def, n);
+      return tier ? { idx: n, tier } : null;
     }
     function missionClaimed(kind, id) {
       const md = ensureMissionDay();
       if (kind === 'daily') return !!md.claimed[id];
-      const def = MISSION_MILESTONE.find(m => m.id === id);
-      return !!def && !missionNextTier(def);
+      return false;
     }
     function rewardLabel(r) {
       if (r.type === 'box') {
         const tierObj = (typeof BOX_TIERS !== 'undefined' && BOX_TIERS[r.tier]) ? BOX_TIERS[r.tier] : { icon: '🎁', label: r.tier };
-        return `${tierObj.icon} Box ${tierObj.label}${r.n > 1 ? ' ×' + r.n : ''} (chủ đề ngẫu nhiên)`;
+        return `${tierObj.icon} Box ${tierObj.label}${r.n > 1 ? ' ×' + r.n : ''} (nhiều chủ đề ngẫu nhiên)`;
       }
       if (r.type === 'aff') return `❤️ +${r.pts} thân mật`;
       if (r.type === 'unlock') return '🎭 Phiếu hoạt động riêng của nhân vật được chọn (vào Túi)';
@@ -197,17 +235,19 @@
 
     function missionChainHtml(def) {
       const next = missionNextTier(def);
-      const cur = missionProgress('ms', def);
-      const goal = next ? next.tier.target : def.tiers[def.tiers.length - 1].target;
-      const reward = next ? next.tier.reward : def.tiers[def.tiers.length - 1].reward;
+      const tier = next.tier;
+      const metric = tier.metric || def.metric;
+      const title = tier.name || def.name;
+      const cur = (window.state.stats && window.state.stats[metric]) || 0;
+      const goal = tier.target;
+      const reward = tier.reward;
       const pct = Math.min(100, Math.round(Math.min(cur, goal) / goal * 100));
-      let btn;
-      if (!next) btn = '<button class="btn btn-outline" disabled style="opacity:.6;">✓ Đã nhận</button>';
-      else if (cur >= goal) btn = `<button class="btn btn-pink" onclick="claimMission('ms','${def.id}')">Nhận</button>`;
-      else btn = missionJumpBtn(def.metric);
+      const btn = cur >= goal
+        ? `<button class="btn btn-pink" onclick="claimMission('ms','${def.id}')">Nhận</button>`
+        : missionJumpBtn(metric);
       return `<div style="background:#f7faf8;border:1px solid #e2e8f0;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;">
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
-          <div style="font-size:0.88rem;font-weight:bold;">${def.name}</div>${btn}
+          <div style="font-size:0.88rem;font-weight:bold;">${title} <span style="font-size:0.68rem;font-weight:bold;color:#2c7a7b;background:#e6fffa;border:1px solid #81e6d9;border-radius:99px;padding:1px 6px;margin-left:4px;">Bậc ${next.idx + 1}</span></div>${btn}
         </div>
         <div style="height:8px;background:#e2e8f0;border-radius:6px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:var(--app-green);"></div></div>
         <div style="font-size:0.75rem;color:#4a5568;">${Math.min(cur, goal)}/${goal} · Thưởng: ${reward.map(rewardLabel).join(' + ')}</div>
@@ -225,7 +265,12 @@
       }
 
       const rows = [];
-      if (typeof THEMES !== 'undefined' && typeof BOX_TIERS !== 'undefined' && typeof CRAFTS !== 'undefined' && typeof boxCount === 'function') {
+      if (typeof BOX_TIERS !== 'undefined' && typeof boxTierTotal === 'function') {
+        Object.keys(BOX_TIERS).forEach(tier => {
+          const c = boxTierTotal(tier);
+          if (c > 0) rows.push(`<div style="font-size:0.85rem;">${BOX_TIERS[tier].icon} Box ${BOX_TIERS[tier].label} (nhiều chủ đề): ×${c}</div>`);
+        });
+      } else if (typeof THEMES !== 'undefined' && typeof BOX_TIERS !== 'undefined' && typeof CRAFTS !== 'undefined' && typeof boxCount === 'function') {
         THEMES.forEach(t => {
           const parts = Object.keys(BOX_TIERS).filter(tier => boxCount(t, tier) > 0).map(tier => `${BOX_TIERS[tier].icon}×${boxCount(t, tier)}`);
           if (parts.length && CRAFTS[t]) rows.push(`<div style="font-size:0.85rem;">${CRAFTS[t].label}: ${parts.join('  ')}</div>`);
@@ -263,7 +308,9 @@
         reward = def.reward;
       } else {
         const next = missionNextTier(def);
-        if (!next || missionProgress('ms', def) < next.tier.target) return;
+        const metric = next && (next.tier.metric || def.metric);
+        const cur = metric ? ((window.state.stats && window.state.stats[metric]) || 0) : 0;
+        if (!next || cur < next.tier.target) return;
         tier = next.idx;
         reward = next.tier.reward;
       }
@@ -298,7 +345,8 @@
       const list = kind === 'daily' ? MISSION_DAILY : MISSION_MILESTONE;
       const def = list.find(m => m.id === id);
       if (!def) return;
-      const reward = kind === 'daily' ? def.reward : (def.tiers && def.tiers[tierIdx || 0] ? def.tiers[tierIdx || 0].reward : null);
+      const tierDef = kind === 'daily' ? null : missionTierDef(def, tierIdx || 0);
+      const reward = kind === 'daily' ? def.reward : (tierDef ? tierDef.reward : null);
       if (!reward) return;
       const story = window.state.stories ? window.state.stories.find(s => s.id === window.state.activeStoryId) : null;
       const ch = story && charId && story.characters ? story.characters.find(c => c.id === charId) : null;
@@ -312,11 +360,9 @@
       reward.forEach(r => {
         if (r.type === 'box') {
           for (let k = 0; k < (r.n || 1); k++) {
-            const t = (r.theme === 'rand' && typeof THEMES !== 'undefined') ? THEMES[Math.floor(Math.random() * THEMES.length)] : r.theme;
-            if (typeof addBox === 'function') addBox(t, r.tier, 1);
+            if (typeof addBox === 'function') addBox('mix', r.tier, 1);
             const tierObj = (typeof BOX_TIERS !== 'undefined' && BOX_TIERS[r.tier]) ? BOX_TIERS[r.tier] : { icon: '🎁', label: r.tier };
-            const craftObj = (typeof CRAFTS !== 'undefined' && CRAFTS[t]) ? CRAFTS[t] : { label: t };
-            got.push(`${tierObj.icon} Box ${tierObj.label} ${craftObj.label}`);
+            got.push(`${tierObj.icon} Box ${tierObj.label} (nhiều chủ đề)`);
           }
         } else if (r.type === 'aff' && ch) {
           if (typeof addAffectionPoints === 'function') addAffectionPoints(ch.id, r.pts);
